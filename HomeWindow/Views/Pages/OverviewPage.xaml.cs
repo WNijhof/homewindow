@@ -21,10 +21,11 @@ public partial class OverviewPage : UserControl
         UpdateGreeting();
     }
 
-    // A camera picture large, in its own window; it follows the picture while it is refreshed
+    // A camera picture large, in its own window; asked for again at once, and it follows the picture while it is refreshed
     void Camera_Click(object sender, MouseButtonEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not CameraVM camera) return;
+        HomeyStore.I.RefreshCameras([camera]);
         var image = new Image { Stretch = Stretch.Uniform };
         image.SetBinding(Image.SourceProperty, new Binding(nameof(CameraVM.Image)) { Source = camera });
         var area = SystemParameters.WorkArea;

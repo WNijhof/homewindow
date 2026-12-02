@@ -45,6 +45,14 @@ public class DeviceTests
     }
 
     [Fact]
+    public void A_plug_or_light_with_meter_in_its_name_is_no_grid_meter_unless_Homey_says_so()
+    {
+        Assert.False(Make("P1 server", "socket", []).IsGridMeter);
+        Assert.False(Make("Smart meter lamp", "light", []).IsGridMeter);
+        Assert.True(Make("Stekker", "socket", [], new JsonObject { ["cumulative"] = true }).IsGridMeter);
+    }
+
+    [Fact]
     public void A_home_battery_names_its_charge_counters()
     {
         var explicitly = Make("Zendure", "battery", [Cap("meter_power.charged", "number", 1.0), Cap("meter_power.discharged", "number", 1.0)],

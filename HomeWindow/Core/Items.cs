@@ -149,9 +149,14 @@ public sealed class CameraVM(string id) : ObservableObject
     string zoneName = "";
     public string ZoneName { get => zoneName; set => Set(ref zoneName, value); }
     public string DeviceId { get; set; } = "";
-    // Homey's address of the picture, and when it was taken, to fetch it again only when it changed
+    // Homey's address of the picture and when the app stored it, to fetch it again when either changed
     public string Url { get; set; } = "";
     public string Updated { get; set; } = "";
+    // When HomeWindow last asked for the picture, and what it got, to see whether a newer one came
+    public DateTime FetchedAt { get; set; }
+    public byte[] Hash { get; set; } = [];
+    public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(1);
+    public static byte[] HashOf(byte[] data) => System.Security.Cryptography.SHA256.HashData(data);
     System.Windows.Media.ImageSource? image;
     public System.Windows.Media.ImageSource? Image { get => image; set => Set(ref image, value); }
     string time = "";
@@ -547,9 +552,10 @@ public sealed class EnergyVM : ObservableObject
     // The house use since HomeWindow started (up to 3 hours), for the graph when pointing at the taskbar widget
     public List<(DateTime at, double watts)> HomeHistory { get; } = [];
     public bool HasGrid => GridW != null;
-    // More than one grid meter: the Energy page then lets the user pick which one is the grid
+    // A grid meter found: the Energy page says which one is the grid and lets the user pick another, or none
+    // (a plug that Homey or its name calls a meter)
     public int GridMeterCount { get; set; }
-    public bool HasMeterChoice => GridMeterCount > 1;
+    public bool HasMeterChoice => GridMeterCount > 0;
     // More than one solar device: the Energy page then lets the user pick which ones count
     public int SolarPanelCount { get; set; }
     public bool HasSolarChoice => SolarPanelCount > 1;

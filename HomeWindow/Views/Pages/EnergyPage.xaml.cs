@@ -11,19 +11,24 @@ public partial class EnergyPage : UserControl
 
     bool loadingMeters;
 
+    public sealed record MeterOption(string Id, string Name);
+
+    // The grid meters, and last "none": then the devices are added up, a plug marked as a meter among them
     void Meter_Loaded(object sender, RoutedEventArgs e)
     {
         loadingMeters = true;
-        var meters = HomeyStore.I.GridMeters();
-        MeterChoice.ItemsSource = meters;
-        MeterChoice.SelectedItem = meters.FirstOrDefault(d => d.Id == HomeyStore.I.Config?.GridMeterId) ?? meters.FirstOrDefault();
+        var options = HomeyStore.I.GridMeters().Select(d => new MeterOption(d.Id, d.Name))
+            .Append(new MeterOption(HomeyConfig.NoGridMeter, Loc.T("Geen: tel de apparaten op")))
+            .ToList();
+        MeterChoice.ItemsSource = options;
+        MeterChoice.SelectedItem = options.FirstOrDefault(o => o.Id == HomeyStore.I.Config?.GridMeterId) ?? options.FirstOrDefault();
         loadingMeters = false;
     }
 
     void Meter_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (loadingMeters || MeterChoice.SelectedItem is not DeviceVM d) return;
-        HomeyStore.I.ChooseGridMeter(d.Id);
+        if (loadingMeters || MeterChoice.SelectedItem is not MeterOption o) return;
+        HomeyStore.I.ChooseGridMeter(o.Id);
     }
 
     void Solar_Loaded(object sender, RoutedEventArgs e)

@@ -87,6 +87,8 @@ public static partial class Loc
         ["Geen apparaten gevonden"] = "No devices found",
         ["Geen apparaten op batterijen gevonden"] = "No battery-powered devices found",
         ["Geen meldingen"] = "No notifications",
+        ["Geen meter voor het net gekozen; alleen apparaten met een kWh-meter worden geteld."] = "No grid meter chosen; only devices with a kWh meter are counted.",
+        ["Geen: tel de apparaten op"] = "None: add up the devices",
         ["Geen sferen gevonden"] = "No moods found",
         ["Geen sferen gevonden. Maak ze in de Homey-app bij een kamer."] = "No moods found. Create them in the Homey app for a room.",
         ["Geen slimme meter gevonden; alleen apparaten met een kWh-meter worden geteld."] = "No smart meter found; only devices with a kWh meter are counted.",

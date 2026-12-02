@@ -422,7 +422,8 @@ public sealed class DeviceVM : ObservableObject
             }
 
             var energy = J.Obj(d, "energyObj") ?? J.Obj(d, "energy");
-            IsGridMeter = J.Bool(energy, "cumulative") == true || Regex(name);
+            // Homey's word for it, otherwise a guess from the name; a plug or a light called "P1" is no grid meter
+            IsGridMeter = J.Bool(energy, "cumulative") == true || cls is not ("socket" or "light") && Regex(name);
             IsSolar = cls == "solarpanel";
             IsHomeBattery = J.Bool(energy, "homeBattery") == true;
             IsEvCharger = cls == "evcharger" || J.Bool(energy, "evCharger") == true;

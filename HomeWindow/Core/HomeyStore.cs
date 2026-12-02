@@ -124,7 +124,8 @@ public sealed class HomeyStore : ObservableObject
     public bool SystemPageVisible { get; set; }
     public bool EnergyReportRequested { get; set; }
 
-    public void WindowShown() { visibleWindows++; Kick(); }
+    // A window that opens shows the camera pictures as they are now, not as they were when it last closed
+    public void WindowShown() { visibleWindows++; camerasRequested = true; Kick(); }
     public void WindowHidden() => visibleWindows = Math.Max(0, visibleWindows - 1);
 
     public void Kick() => kick.TrySetResult();
@@ -702,14 +703,19 @@ public sealed class HomeyStore : ObservableObject
             vm.ZoneName = ZoneName(device.ZoneId);
             vm.DeviceId = deviceId;
             var updated = J.Str(img, "lastUpdated") ?? "";
-            if (vm.Image == null || vm.Url != url || vm.Updated != updated)
+            // Homey's time only changes when the app stores a new picture. Apps that take a snapshot when the picture
+            // is asked for leave it as it is, so the picture is asked for again once it is a minute old.
+            if (vm.Image == null || vm.Url != url || vm.Updated != updated || DateTime.UtcNow - vm.FetchedAt >= CameraVM.MaxAge)
             {
                 byte[]? data = null;
                 try { data = await c.GetBytesAsync(url, ct, 8_000_000); }
                 catch (HomeyOfflineException) { return; }
-                if (data is { Length: > 0 } && Icons.FromFile(data) is { } image)
+                vm.FetchedAt = DateTime.UtcNow;
+                // The same picture again keeps the time it first came in
+                if (data is { Length: > 0 } && CameraVM.HashOf(data) is var hash && !hash.SequenceEqual(vm.Hash) && Icons.FromFile(data) is { } image)
                 {
                     vm.Image = image;
+                    vm.Hash = hash;
                     vm.TimeText = DateTime.Now.ToString("t", Loc.Culture);
                 }
             }
@@ -769,9 +775,16 @@ public sealed class HomeyStore : ObservableObject
         Config.HiddenCameras.Clear();
         App.Settings.Save();
         // Pictures seen before come back at once; the next load brings any new ones and newer pictures
-        var known = cameras.Values.Where(v => v.Image != null && v.Key.Length > 0).Union(Cameras);
+        var known = cameras.Values.Where(v => v.Image != null && v.Key.Length > 0).Union(Cameras).ToList();
         SyncCameras(known.OrderBy(v => v.ZoneName).ThenBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
         HiddenCameraCount = 0;
+        RefreshCameras(known);
+    }
+
+    // Asks for these pictures again at once, e.g. one shown large
+    public void RefreshCameras(IEnumerable<CameraVM> list)
+    {
+        foreach (var c in list) c.FetchedAt = DateTime.MinValue;
         camerasRequested = true;
         Kick();
     }
@@ -974,11 +987,19 @@ public sealed class HomeyStore : ObservableObject
         .ToList();
 
     // One meter is the grid: the chosen one, otherwise the best. Adding several would count the same supply twice.
+    // With "none" chosen there is no grid meter: the devices are added up.
     DeviceVM? GridMeter()
     {
+        if (NoGridMeter) return null;
         var meters = GridMeters();
         return meters.FirstOrDefault(d => d.Id == Config?.GridMeterId) ?? meters.FirstOrDefault();
     }
+
+    bool NoGridMeter => Config?.GridMeterId == HomeyConfig.NoGridMeter;
+
+    // A meter of the whole home is no consumer; once the user said there is no grid meter, a device Homey or its
+    // name calls a meter (a plug marked as one) counts as a consumer again
+    bool CountsAsConsumer(DeviceVM d) => (!d.IsGridMeter || NoGridMeter) && !d.IsSolar && !d.IsHomeBattery && d.Class != "battery";
 
     // The solar devices Homey knows, and the ones that count: all of them, except those the user left out
     public List<DeviceVM> SolarPanels() => Devices.Where(d => d.IsSolar).ToList();
@@ -1050,15 +1071,16 @@ public sealed class HomeyStore : ObservableObject
         var counted = EnergyMath.CountedFilter(
             items?.OfType<JsonObject>().Where(i => J.Str(i, "type") == "device").Select(i => J.Str(i, "id")).OfType<string>().ToHashSet(),
             Devices.Where(d => d.PowerW is > 0.5).Select(d => d.Id));
+        // A meter the user turned into a consumer is not in Homey's list of consumers, so it counts without it
         var consumers = Devices
-            .Where(d => !d.IsGridMeter && !d.IsSolar && !d.IsHomeBattery && d.Class != "battery" && d.PowerW is > 0.5 && (counted == null || counted.Count == 0 || counted.Contains(d.Id)))
+            .Where(d => CountsAsConsumer(d) && d.PowerW is > 0.5 && (counted == null || counted.Count == 0 || counted.Contains(d.Id) || d.IsGridMeter))
             .Select(d => (id: d.Id, name: d.Name, watts: d.PowerW!.Value, estimated: false, glyph: d.Glyph))
             .ToList();
         foreach (var item in items?.OfType<JsonObject>() ?? [])
         {
             if (J.Str(item, "type") != "device" || J.Num(J.Obj(item, "values"), "W") is not > 0.5) continue;
             var id = J.Str(item, "id");
-            if (id == null || !devices.TryGetValue(id, out var d) || d.Has("measure_power") || d.IsGridMeter || d.IsSolar || d.IsHomeBattery) continue;
+            if (id == null || !devices.TryGetValue(id, out var d) || d.Has("measure_power") || !CountsAsConsumer(d)) continue;
             consumers.Add((d.Id, d.Name, J.Num(J.Obj(item, "values"), "W")!.Value, true, d.Glyph));
         }
         consumers = consumers.OrderByDescending(x => x.watts).ToList();
@@ -1204,7 +1226,7 @@ public sealed class HomeyStore : ObservableObject
         // Use per device today, from their own kWh counters
         // An EV charger counts with the meter Homey Energy uses for it, which need not be meter_power
         static string? MeterOf(DeviceVM d) => d.ChargerMeterCapability ?? (d.Has("meter_power") ? "meter_power" : null);
-        var consumers = Devices.Where(d => MeterOf(d) != null && !d.IsGridMeter && !d.IsSolar && !d.IsHomeBattery && d.Class != "battery").Take(40).ToList();
+        var consumers = Devices.Where(d => MeterOf(d) != null && CountsAsConsumer(d)).Take(40).ToList();
         var perDevice = new List<(DeviceVM d, double kwh)>();
         foreach (var d in consumers)
         {
@@ -1224,7 +1246,9 @@ public sealed class HomeyStore : ObservableObject
             e.TodayDevices.Add(new ConsumerVM { DeviceId = d.Id, Name = d.Name, Value = kwh, Fraction = kwh / top, Glyph = d.Glyph, ValueText = kwh.ToString("0.00", Loc.Culture) + " kWh" });
 
         e.ReportLoaded = true;
-        e.ReportStatus = meter == null ? Loc.T("Geen slimme meter gevonden; alleen apparaten met een kWh-meter worden geteld.") : "";
+        e.ReportStatus = meter != null ? ""
+            : NoGridMeter ? Loc.T("Geen meter voor het net gekozen; alleen apparaten met een kWh-meter worden geteld.")
+            : Loc.T("Geen slimme meter gevonden; alleen apparaten met een kWh-meter worden geteld.");
         e.Changed();
     }
 
