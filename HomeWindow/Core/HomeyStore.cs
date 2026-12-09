@@ -976,7 +976,11 @@ public sealed class HomeyStore : ObservableObject
         var counted = list.Where(i => J.Str(i, "type") == "device").Select(i => J.Str(i, "id")).OfType<string>().ToHashSet();
         var withPower = Devices.Where(d => d.PowerW is > 0.5).ToList();
         sb.AppendLine($"Devices with measure_power over 0.5 W: {withPower.Count}; of those in the live report: {withPower.Count(d => counted.Contains(d.Id))}; grid/solar/battery: {withPower.Count(d => d.IsGridMeter || d.IsSolar || d.IsHomeBattery || d.Class == "battery")}");
-        sb.AppendLine($"Consumers shown now: {Energy.Consumers.Count}");
+        var estimated = list.Where(i => J.Str(i, "type") == "device" && J.Num(J.Obj(i, "values"), "W") is > 0.5)
+            .Select(i => J.Str(i, "id")).OfType<string>().Select(id => devices.GetValueOrDefault(id)).OfType<DeviceVM>()
+            .Where(d => d.PowerW is not > 0.5).ToList();
+        sb.AppendLine($"Devices in the live report without a power reading of their own: {estimated.Count}; of those with an empty power capability: {estimated.Count(d => d.Has("measure_power"))}");
+        sb.AppendLine($"Consumers shown now: {Energy.Consumers.Count}; estimated: {Energy.Consumers.Count(x => x.Estimated)}");
         return sb.ToString();
     }
 
@@ -1076,11 +1080,14 @@ public sealed class HomeyStore : ObservableObject
             .Where(d => CountsAsConsumer(d) && d.PowerW is > 0.5 && (counted == null || counted.Count == 0 || counted.Contains(d.Id) || d.IsGridMeter))
             .Select(d => (id: d.Id, name: d.Name, watts: d.PowerW!.Value, estimated: false, glyph: d.Glyph))
             .ToList();
+        // A device that reads no power of its own counts with Homey's estimate: a light, or a camera with a fixed use set
+        // in Homey; that includes a device with a power capability that stays empty
+        var measured = consumers.Select(x => x.id).ToHashSet();
         foreach (var item in items?.OfType<JsonObject>() ?? [])
         {
             if (J.Str(item, "type") != "device" || J.Num(J.Obj(item, "values"), "W") is not > 0.5) continue;
             var id = J.Str(item, "id");
-            if (id == null || !devices.TryGetValue(id, out var d) || d.Has("measure_power") || !CountsAsConsumer(d)) continue;
+            if (id == null || measured.Contains(id) || !devices.TryGetValue(id, out var d) || d.PowerW is > 0.5 || !CountsAsConsumer(d)) continue;
             consumers.Add((d.Id, d.Name, J.Num(J.Obj(item, "values"), "W")!.Value, true, d.Glyph));
         }
         consumers = consumers.OrderByDescending(x => x.watts).ToList();

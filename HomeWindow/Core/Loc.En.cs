@@ -143,6 +143,7 @@ public static partial class Loc
         ["Lijst"] = "List",
         ["Lijst of raster"] = "List or grid",
         ["Links"] = "Left",
+        ["Een onderdeel zonder gegevens blijft weg: Net alleen met een meter voor het net, Laadpaal alleen tijdens het laden."] = "A part without data stays away: Grid only with a meter for the grid, EV charger only while charging.",
         ["Links past bij taakbalk-iconen in het midden. Staan die links, dan blijft de energie rechts."] = "Left suits taskbar icons in the centre. When they are on the left, the energy stays on the right.",
         ["Log openen"] = "Open log",
         ["Camerabeelden"] = "Camera pictures",

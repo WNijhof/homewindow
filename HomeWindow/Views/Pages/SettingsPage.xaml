@@ -227,6 +227,7 @@
                     </DockPanel>
                     <DockPanel Style="{StaticResource Row}">
                         <TextBlock DockPanel.Dock="Left" Width="170" Text="{c:T 'Wat de taakbalkwidget toont'}" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,5,0,0" />
+                        <StackPanel>
                         <WrapPanel x:Name="TaskbarItemsChoice">
                             <ToggleButton Style="{StaticResource ToggleChip}" Tag="weather" Content="{c:T Weer}" Click="TaskbarItem_Click" />
                             <ToggleButton Style="{StaticResource ToggleChip}" Tag="home" Content="{c:T Verbruik}" Click="TaskbarItem_Click" />
@@ -236,6 +237,8 @@
                             <ToggleButton Style="{StaticResource ToggleChip}" Tag="charger" Content="{c:T Laadpaal}" Click="TaskbarItem_Click" />
                             <ToggleButton Style="{StaticResource ToggleChip}" Tag="top" Content="{c:T 'Grootste verbruikers'}" Click="TaskbarItem_Click" />
                         </WrapPanel>
+                            <TextBlock Text="{c:T 'Een onderdeel zonder gegevens blijft weg: Net alleen met een meter voor het net, Laadpaal alleen tijdens het laden.'}" Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        </StackPanel>
                     </DockPanel>
                     <DockPanel Style="{StaticResource Row}">
                         <TextBlock DockPanel.Dock="Left" Width="170" Text="{c:T 'Plaats in de taakbalk'}" Style="{StaticResource Label}" />
